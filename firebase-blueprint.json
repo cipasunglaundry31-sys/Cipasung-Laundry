@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "ShopProfile": {
+      "title": "ShopProfile",
+      "description": "Laundry shop profile and automatic nota sequence counter per authenticated owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the shop owner." },
+        "shopName": { "type": "string", "description": "Display name of the laundry outlet." },
+        "shopAddress": { "type": "string", "description": "Optional outlet street address printed on receipts." },
+        "shopPhone": { "type": "string", "description": "Optional outlet WhatsApp or phone number." },
+        "receiptFooter": { "type": "string", "description": "Optional footer note printed at the bottom of receipts." },
+        "nextNotaSequence": { "type": "integer", "description": "Monotonic counter for generating unique receipt numbers." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "shopName", "nextNotaSequence", "createdAt", "updatedAt"]
+    },
+    "LaundryService": {
+      "title": "LaundryService",
+      "description": "Catalog item representing a kiloan, satuan, express, or add-on laundry service.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Service or product display name." },
+        "category": { "type": "string", "enum": ["KILOAN", "SATUAN", "EXPRESS", "TAMBAHAN"], "description": "Service category tab." },
+        "unit": { "type": "string", "enum": ["KG", "PCS"], "description": "Pricing unit (per kg or per piece)." },
+        "price": { "type": "integer", "description": "Unit price in IDR." },
+        "estimateDuration": { "type": "string", "description": "Estimated completion duration label." },
+        "iconKey": { "type": "string", "description": "Icon identifier for visual catalog rendering." },
+        "expressItem": { "type": "boolean", "description": "Whether this item also belongs to Express quick filter." },
+        "active": { "type": "boolean", "description": "Whether this service is active in the cashier catalog." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["name", "category", "unit", "price", "estimateDuration", "iconKey", "expressItem", "active", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Consumable stock item such as laundry perfumes and detergents.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Inventory item or perfume name." },
+        "kind": { "type": "string", "enum": ["PARFUM", "BAHAN"], "description": "Whether item is a selectable perfume or supply." },
+        "stockQty": { "type": "integer", "description": "Remaining stock quantity." },
+        "unit": { "type": "string", "description": "Stock measurement unit (e.g. ml, pcs)." },
+        "minStock": { "type": "integer", "description": "Low-stock alert threshold." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["name", "kind", "stockQty", "unit", "minStock", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Laundry customer or member profile with contact details and order stats.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Customer full name." },
+        "phone": { "type": "string", "description": "Optional WhatsApp phone number." },
+        "address": { "type": "string", "description": "Optional customer address." },
+        "notes": { "type": "string", "description": "Optional preference or handling notes." },
+        "member": { "type": "boolean", "description": "Whether customer is a registered member." },
+        "memberDiscountPercent": { "type": "integer", "description": "Automatic member discount percentage (0-100)." },
+        "totalOrders": { "type": "integer", "description": "Total completed transactions count." },
+        "totalSpent": { "type": "integer", "description": "Cumulative spending in IDR." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["name", "member", "memberDiscountPercent", "totalOrders", "totalSpent", "createdAt", "updatedAt"]
+    },
+    "LaundryTransaction": {
+      "title": "LaundryTransaction",
+      "description": "Unified laundry order combining kiloan and satuan line items, payment details, and order status.",
+      "type": "object",
+      "properties": {
+        "notaNumber": { "type": "string", "description": "Auto-generated receipt number." },
+        "customerId": { "type": "string", "description": "Optional linked customer document ID." },
+        "customerName": { "type": "string", "description": "Customer name on receipt." },
+        "customerPhone": { "type": "string", "description": "Optional WhatsApp number." },
+        "customerAddress": { "type": "string", "description": "Optional customer address." },
+        "customerNotes": { "type": "string", "description": "Optional customer notes." },
+        "customerMember": { "type": "boolean", "description": "Whether customer was billed as member." },
+        "items": { "type": "array", "description": "Unified list of kiloan and satuan order items (max 50)." },
+        "subtotal": { "type": "integer", "description": "Sum of all line item subtotals in IDR." },
+        "discountAmount": { "type": "integer", "description": "Discount amount in IDR." },
+        "extraFee": { "type": "integer", "description": "Additional charges in IDR." },
+        "totalAmount": { "type": "integer", "description": "Final bill total in IDR." },
+        "paidAmount": { "type": "integer", "description": "Total amount paid so far in IDR." },
+        "remainingAmount": { "type": "integer", "description": "Remaining balance for DP/unpaid orders in IDR." },
+        "changeAmount": { "type": "integer", "description": "Cash change returned to customer in IDR." },
+        "paymentMethod": { "type": "string", "enum": ["TUNAI", "TRANSFER", "QRIS", "EWALLET"], "description": "Payment method." },
+        "paymentStatus": { "type": "string", "enum": ["LUNAS", "DP", "BELUM_BAYAR"], "description": "Payment settlement status." },
+        "orderStatus": { "type": "string", "enum": ["ANTRIAN", "PROSES", "SIAP_AMBIL", "SELESAI"], "description": "Laundry processing status." },
+        "generalNote": { "type": "string", "description": "Optional order-wide note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when transaction was created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when transaction was last updated." }
+      },
+      "required": [
+        "notaNumber", "customerName", "customerMember", "items",
+        "subtotal", "discountAmount", "extraFee", "totalAmount",
+        "paidAmount", "remainingAmount", "changeAmount",
+        "paymentMethod", "paymentStatus", "orderStatus",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/ShopProfile" },
+      "description": "Owner shop settings and nota sequence document."
+    },
+    "/users/{userId}/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/LaundryService" },
+      "description": "Owner catalog of kiloan, satuan, express, and add-on laundry services."
+    },
+    "/users/{userId}/inventory/{stockId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Owner inventory of perfumes and laundry consumables."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Owner customer directory including members and walk-in repeat customers."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/LaundryTransaction" },
+      "description": "Unified laundry POS transactions containing both kiloan and satuan items."
+    }
+  }
+}

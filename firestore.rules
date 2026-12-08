@@ -1,0 +1,233 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidShopProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 80 &&
+             (!('shopAddress' in data) || (data.shopAddress is string && data.shopAddress.size() <= 200)) &&
+             (!('shopPhone' in data) || (data.shopPhone is string && data.shopPhone.size() <= 30)) &&
+             (!('receiptFooter' in data) || (data.receiptFooter is string && data.receiptFooter.size() <= 160)) &&
+             data.nextNotaSequence is int && data.nextNotaSequence >= 1 && data.nextNotaSequence <= 100000000;
+    }
+
+    function isValidService(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.category in ['KILOAN', 'SATUAN', 'EXPRESS', 'TAMBAHAN'] &&
+             data.unit in ['KG', 'PCS'] &&
+             data.price is int && data.price >= 0 && data.price <= 100000000 &&
+             data.estimateDuration is string && data.estimateDuration.size() >= 1 && data.estimateDuration.size() <= 50 &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 50 &&
+             data.expressItem is bool &&
+             data.active is bool;
+    }
+
+    function isValidInventoryItem(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.kind in ['PARFUM', 'BAHAN'] &&
+             data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 10000000 &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20 &&
+             data.minStock is int && data.minStock >= 0 && data.minStock <= 1000000;
+    }
+
+    function isValidCustomer(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 250)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.member is bool &&
+             data.memberDiscountPercent is int && data.memberDiscountPercent >= 0 && data.memberDiscountPercent <= 100 &&
+             data.totalOrders is int && data.totalOrders >= 0 && data.totalOrders <= 1000000 &&
+             data.totalSpent is int && data.totalSpent >= 0 && data.totalSpent <= 100000000000;
+    }
+
+    function isValidTransaction(data) {
+      return data.notaNumber is string && data.notaNumber.size() >= 3 && data.notaNumber.size() <= 40 &&
+             (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128)) &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+             (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 30)) &&
+             (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 250)) &&
+             (!('customerNotes' in data) || (data.customerNotes is string && data.customerNotes.size() <= 300)) &&
+             data.customerMember is bool &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
+             data.subtotal is int && data.subtotal >= 0 && data.subtotal <= 1000000000 &&
+             data.discountAmount is int && data.discountAmount >= 0 && data.discountAmount <= 1000000000 &&
+             data.extraFee is int && data.extraFee >= 0 && data.extraFee <= 1000000000 &&
+             data.totalAmount is int && data.totalAmount >= 0 && data.totalAmount <= 1000000000 &&
+             data.paidAmount is int && data.paidAmount >= 0 && data.paidAmount <= 1000000000 &&
+             data.remainingAmount is int && data.remainingAmount >= 0 && data.remainingAmount <= 1000000000 &&
+             data.changeAmount is int && data.changeAmount >= 0 && data.changeAmount <= 1000000000 &&
+             data.paymentMethod in ['TUNAI', 'TRANSFER', 'QRIS', 'EWALLET'] &&
+             data.paymentStatus in ['LUNAS', 'DP', 'BELUM_BAYAR'] &&
+             data.orderStatus in ['ANTRIAN', 'PROSES', 'SIAP_AMBIL', 'SELESAI'] &&
+             (!('generalNote' in data) || (data.generalNote is string && data.generalNote.size() <= 300));
+    }
+
+    // --- COLLECTION RULES ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'shopName', 'nextNotaSequence', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'shopName', 'shopAddress', 'shopPhone', 'receiptFooter', 'nextNotaSequence', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidShopProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidShopProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'shopAddress', 'shopPhone', 'receiptFooter', 'nextNotaSequence', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /services/{serviceId} {
+        allow get: if isOwner(userId) && isValidId(serviceId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(serviceId) &&
+                         incoming().keys().hasAll(['name', 'category', 'unit', 'price', 'estimateDuration', 'iconKey', 'expressItem', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'category', 'unit', 'price', 'estimateDuration', 'iconKey', 'expressItem', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidService(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(serviceId) &&
+                         isValidService(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'unit', 'price', 'estimateDuration', 'iconKey', 'expressItem', 'active', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(serviceId);
+      }
+
+      match /inventory/{stockId} {
+        allow get: if isOwner(userId) && isValidId(stockId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(stockId) &&
+                         incoming().keys().hasAll(['name', 'kind', 'stockQty', 'unit', 'minStock', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'kind', 'stockQty', 'unit', 'minStock', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidInventoryItem(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(stockId) &&
+                         isValidInventoryItem(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'kind', 'stockQty', 'unit', 'minStock', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(stockId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isOwner(userId) && isValidId(customerId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(customerId) &&
+                         incoming().keys().hasAll(['name', 'member', 'memberDiscountPercent', 'totalOrders', 'totalSpent', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'phone', 'address', 'notes', 'member', 'memberDiscountPercent', 'totalOrders', 'totalSpent', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidCustomer(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(customerId) &&
+                         isValidCustomer(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'address', 'notes', 'member', 'memberDiscountPercent', 'totalOrders', 'totalSpent', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(customerId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().keys().hasAll([
+                           'notaNumber', 'customerName', 'customerMember', 'items',
+                           'subtotal', 'discountAmount', 'extraFee', 'totalAmount',
+                           'paidAmount', 'remainingAmount', 'changeAmount',
+                           'paymentMethod', 'paymentStatus', 'orderStatus',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'notaNumber', 'customerId', 'customerName', 'customerPhone',
+                           'customerAddress', 'customerNotes', 'customerMember', 'items',
+                           'subtotal', 'discountAmount', 'extraFee', 'totalAmount',
+                           'paidAmount', 'remainingAmount', 'changeAmount',
+                           'paymentMethod', 'paymentStatus', 'orderStatus', 'generalNote',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidTransaction(incoming());
+
+        // Action-based update with terminal state locking once both completed and paid
+        allow update: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         isValidTransaction(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().notaNumber == existing().notaNumber &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         !(existing().orderStatus == 'SELESAI' && existing().paymentStatus == 'LUNAS') &&
+                         (
+                           // Action: Pelunasan DP / Update pembayaran
+                           (existing().paymentStatus != 'LUNAS' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'changeAmount', 'paymentMethod', 'paymentStatus', 'orderStatus', 'updatedAt'])) ||
+                           // Action: Update status pengerjaan cucian
+                           (existing().orderStatus != 'SELESAI' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'updatedAt']))
+                         );
+
+        allow delete: if false;
+      }
+    }
+  }
+}

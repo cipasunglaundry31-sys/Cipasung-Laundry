@@ -1,0 +1,6 @@
+{
+  "name": "Kasir Laundry",
+  "description": "Aplikasi kasir laundry terpadu untuk transaksi kiloan dan satuan dalam satu keranjang, lengkap dengan pelanggan, pembayaran DP/lunas, stok, dan laporan omzet.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
